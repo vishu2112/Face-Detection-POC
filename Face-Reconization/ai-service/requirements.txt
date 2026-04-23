@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+mediapipe==0.10.13
+deepface
+opencv-python
+pytesseract
+pytesseract
+numpy
+tf-keras
+websockets

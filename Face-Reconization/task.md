@@ -1,0 +1,23 @@
+# Implementation Tasks
+
+- `[x]` 1. Reorganize directory structure
+  - `[x]` Move existing React app to `frontend/` directory
+  - `[x]` Create `backend/` and `ai-service/` directories
+- `[x]` 2. Setup Node.js Backend
+  - `[x]` Initialize package.json and install dependencies (express, multer, socket.io, axios, cors)
+  - `[x]` Create server.js with WebSocket and REST endpoints
+  - `[x]` Implement verification route to forward images to AI service
+- `[x]` 3. Setup Python AI Service
+  - `[x]` Create requirements.txt (fastapi, uvicorn, python-multipart, mediapipe, deepface, opencv-python, pytesseract)
+  - `[x]` Create FastAPI main app
+  - `[x]` Implement liveness detection logic (Mediapipe)
+  - `[x]` Implement face comparison logic (DeepFace)
+- `[x]` 4. Build Frontend (React)
+  - `[x]` Install dependencies (react-webcam, socket.io-client, tailwindcss)
+  - `[x]` Configure TailwindCSS
+  - `[x]` Create LivenessCheck and WebcamCapture components
+  - `[x]` Create IDUpload component
+  - `[x]` Integrate with Node.js backend
+- `[x]` 5. Final Setup
+  - `[x]` Create root script to run all services concurrently
+  - `[x]` Verify entire flow
