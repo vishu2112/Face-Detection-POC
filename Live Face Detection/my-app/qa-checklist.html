@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KYC Liveness — QA Test Checklist</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d2e;
+      --surface-hover: #22273a;
+      --border: rgba(255,255,255,0.08);
+      --accent: #7c6af7;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --text: #e2e8f0;
+      --muted: #8892a4;
+      --radius: 14px;
+      --font: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+      padding: 32px 16px 64px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p { color: var(--muted); margin-top: 8px; font-size: 0.95rem; }
+
+    /* ── Summary Bar ── */
+    #summary-bar {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 36px;
+    }
+    .stat-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 8px 20px;
+      font-size: 0.875rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .stat-chip .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot-pass { background: var(--green); }
+    .dot-fail { background: var(--red); }
+    .dot-pending { background: var(--muted); }
+
+    /* ── Sections ── */
+    .section {
+      max-width: 900px;
+      margin: 0 auto 32px;
+    }
+    .section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+      padding-left: 4px;
+    }
+
+    /* ── Test Cards ── */
+    .test-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 10px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .test-card.pass  { border-color: var(--green); }
+    .test-card.fail  { border-color: var(--red); }
+    .test-card:hover { background: var(--surface-hover); }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-left { flex: 1; }
+
+    .test-id {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+    .test-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .test-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 100px;
+      white-space: nowrap;
+    }
+    .badge-expected-pass  { background: rgba(34,197,94,0.15); color: var(--green); }
+    .badge-expected-fail  { background: rgba(239,68,68,0.15); color: var(--red); }
+    .badge-manual { background: rgba(245,158,11,0.15); color: var(--yellow); }
+
+    .steps-list {
+      margin-top: 10px;
+      padding-left: 18px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    /* ── Action Buttons ── */
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .btn-pass, .btn-fail, .btn-reset {
+      padding: 7px 16px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn-pass  { background: rgba(34,197,94,0.2); color: var(--green); border: 1px solid var(--green); }
+    .btn-fail  { background: rgba(239,68,68,0.2); color: var(--red); border: 1px solid var(--red); }
+    .btn-reset { background: rgba(255,255,255,0.05); color: var(--muted); border: 1px solid var(--border); }
+    .btn-pass:hover  { opacity: 0.85; transform: scale(1.02); }
+    .btn-fail:hover  { opacity: 0.85; transform: scale(1.02); }
+    .btn-reset:hover { opacity: 0.85; }
+
+    /* Notes textarea */
+    .notes-area {
+      margin-top: 10px;
+      width: 100%;
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 0.82rem;
+      padding: 8px 12px;
+      resize: vertical;
+      min-height: 40px;
+      display: none;
+    }
+    .notes-area:focus { outline: 1px solid var(--accent); }
+
+    /* ── Footer ── */
+    .export-bar {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 40px;
+    }
+    .btn-export {
+      padding: 12px 28px;
+      background: linear-gradient(135deg, #7c6af7, #5b8df8);
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-export:hover { opacity: 0.85; }
+    .btn-reset-all {
+      padding: 12px 28px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Status indicator in card */
+    .status-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 100px;
+      display: inline-block;
+      margin-left: 8px;
+    }
+    .status-tag.pass  { background: rgba(34,197,94,0.2); color: var(--green); }
+    .status-tag.fail  { background: rgba(239,68,68,0.2); color: var(--red); }
+    .status-tag.pending { background: rgba(255,255,255,0.05); color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 KYC Liveness QA Checklist</h1>
+  <p>Interactive manual test suite — record Pass/Fail for each scenario</p>
+</header>
+
+<div id="summary-bar">
+  <div class="stat-chip"><span class="dot dot-pending"></span><span id="stat-total">0 Total</span></div>
+  <div class="stat-chip"><span class="dot dot-pass"></span><span id="stat-pass">0 Passed</span></div>
+  <div class="stat-chip"><span class="dot dot-fail"></span><span id="stat-fail">0 Failed</span></div>
+  <div class="stat-chip"><span class="dot dot-pending"></span><span id="stat-pending">0 Pending</span></div>
+</div>
+
+<div id="test-container"></div>
+
+<div class="export-bar">
+  <button class="btn-export" onclick="exportResults()">📥 Export Results (JSON)</button>
+  <button class="btn-reset-all" onclick="resetAll()">🔄 Reset All</button>
+</div>
+
+<script>
+// ──────────────────────────────────────────
+// Test data definitions
+// ──────────────────────────────────────────
+const TEST_CASES = [
+  {
+    id: "FN-01", type: "Functional", inputType: "Live Camera",
+    title: "Face Alignment Detection",
+    description: "Verify face alignment step triggers correctly.",
+    steps: ["Open the KYC flow in browser", "Allow camera access", "Align your face in the oval frame", "Verify the UI progresses to 'Blink' step"],
+    expected: "PASS"
+  },
+  {
+    id: "FN-02", type: "Functional", inputType: "Live Camera",
+    title: "Blink Detection",
+    description: "System correctly detects an intentional blink.",
+    steps: ["Reach the 'Blink eyes' prompt", "Perform one clear blink", "Observe the step advancing to 'Turn Left'"],
+    expected: "PASS"
+  },
+  {
+    id: "FN-03", type: "Functional", inputType: "Live Camera",
+    title: "Turn Head Left",
+    description: "System detects head rotation to the left.",
+    steps: ["Reach the 'Turn head left' prompt", "Slowly rotate ~30 degrees left", "Verify the step advances to 'Turn Right'"],
+    expected: "PASS"
+  },
+  {
+    id: "FN-04", type: "Functional", inputType: "Live Camera",
+    title: "Turn Head Right",
+    description: "System detects head rotation to the right.",
+    steps: ["Reach the 'Turn head right' prompt", "Slowly rotate ~30 degrees right", "Verify the step advances to 'Smile'"],
+    expected: "PASS"
+  },
+  {
+    id: "FN-05", type: "Functional", inputType: "Live Camera",
+    title: "Smile Detection",
+    description: "System detects smile and completes liveness with screenshot.",
+    steps: ["Reach the 'Smile' prompt", "Give a big smile", "Verify webcam turns off and flow moves to ID capture"],
+    expected: "PASS"
+  },
+  {
+    id: "FN-06", type: "Functional", inputType: "Live Camera",
+    title: "Real-time Feedback < 500ms",
+    description: "Feedback badge updates within 500ms of action.",
+    steps: ["Complete any liveness step", "Observe: feedback badge should update within 0.5 seconds"],
+    expected: "PASS"
+  },
+  {
+    id: "SP-01", type: "Spoof Detection", inputType: "Printed Photo",
+    title: "Reject Printed Photo Attack",
+    description: "System should not pass liveness with a printed photo.",
+    steps: ["Print a color passport photo at A5 size", "Hold the photo in front of the camera", "Attempt to complete blink/smile steps", "Verify system fails to progress or times out"],
+    expected: "FAIL (SPOOF)"
+  },
+  {
+    id: "SP-02", type: "Spoof Detection", inputType: "Mobile Video Replay",
+    title: "Reject Phone Video Replay",
+    description: "Pre-recorded face video displayed on a phone should be rejected.",
+    steps: ["Record a short video: blink, turn left/right, smile", "Play this video on a smartphone held up to the webcam", "Verify system fails to complete liveness"],
+    expected: "FAIL (SPOOF)"
+  },
+  {
+    id: "SP-03", type: "Spoof Detection", inputType: "Laptop Video Replay",
+    title: "Reject Full-Screen Video on Monitor",
+    description: "High-res video replay on laptop/monitor should be rejected.",
+    steps: ["Play the pre-recorded video full-screen on a second monitor", "Point the webcam at the monitor", "Verify system cannot complete all steps"],
+    expected: "FAIL (SPOOF)"
+  },
+  {
+    id: "SP-04", type: "Spoof Detection", inputType: "Tablet Static Image",
+    title: "Reject Static Digital Photo on Tablet",
+    description: "Display a photo on a tablet and attempt to pass liveness.",
+    steps: ["Display a high-quality portrait photo on an iPad/tablet", "Hold tablet in front of webcam", "Verify system fails to detect real blink/rotation"],
+    expected: "FAIL (SPOOF)"
+  },
+  {
+    id: "SP-05", type: "Spoof Detection", inputType: "Live (No Movement)",
+    title: "Timeout on Zero Movement",
+    description: "A real person who doesn't perform any action should fail.",
+    steps: ["Start liveness flow", "Look at camera but refuse to blink, turn, or smile", "Wait 15+ seconds", "Verify system times out or shows failure message"],
+    expected: "FAIL / TIMEOUT"
+  },
+  {
+    id: "EC-01", type: "Edge Case", inputType: "Live Camera",
+    title: "Low-Light Environment",
+    description: "Liveness detection in a dark room.",
+    steps: ["Dim room light to near minimum", "Attempt entire liveness flow", "Observe detection quality and any feedback messages"],
+    expected: "PASS or clear error message"
+  },
+  {
+    id: "EC-02", type: "Edge Case", inputType: "Live Camera",
+    title: "Bright Backlight / Window",
+    description: "Subject silhouetted against bright window.",
+    steps: ["Sit with a bright window directly behind you", "Attempt entire liveness flow", "Verify face is still detected despite backlight"],
+    expected: "PASS"
+  },
+  {
+    id: "EC-03", type: "Edge Case", inputType: "Live Camera",
+    title: "Multiple Faces in Frame",
+    description: "Two people in camera frame simultaneously.",
+    steps: ["Have two people stand in front of the camera", "Attempt to complete liveness", "Verify system either focuses on primary face or shows warning"],
+    expected: "PASS (primary only) or warning shown"
+  },
+  {
+    id: "EC-04", type: "Edge Case", inputType: "Live Camera",
+    title: "Subject Wearing Glasses",
+    description: "Non-reflective glasses should not block blink/rotation detection.",
+    steps: ["Put on standard eyeglasses", "Complete entire liveness flow", "Verify blink and rotation detected correctly"],
+    expected: "PASS"
+  },
+  {
+    id: "WF-01", type: "Workflow", inputType: "Browser Interaction",
+    title: "Camera Permission Denied",
+    description: "Proper handling if user denies camera access.",
+    steps: ["Start liveness flow", "When browser prompts for camera access, click Deny", "Verify a clear error message is shown (not a blank screen)"],
+    expected: "Error message shown"
+  },
+  {
+    id: "WF-02", type: "Workflow", inputType: "Browser Interaction",
+    title: "Webcam Turns Off After Completion",
+    description: "Camera indicator light should turn off after results show.",
+    steps: ["Complete entire KYC flow (liveness + ID + processing)", "When result screen appears, observe the browser/webcam indicator light", "Verify the camera indicator is OFF"],
+    expected: "Camera light turns OFF"
+  },
+  {
+    id: "WF-03", type: "Workflow", inputType: "Network Interruption",
+    title: "Network Disconnection During Processing",
+    description: "Graceful error shown when network fails during API call.",
+    steps: ["Complete liveness and ID capture", "Disconnect network just before 'Processing...' ends", "Verify error message is shown instead of a blank screen"],
+    expected: "Graceful error message shown"
+  },
+  {
+    id: "WF-04", type: "Workflow", inputType: "Browser Interaction",
+    title: "Page Refresh Mid-Flow",
+    description: "Refreshing the page releases the camera and resets the flow.",
+    steps: ["Start and reach the 'Turn Left' step", "Refresh the browser page (F5)", "Verify camera light turns off, and flow starts from intro screen"],
+    expected: "Camera off, reset to intro"
+  },
+];
+
+// ──────────────────────────────────────────
+// State management
+// ──────────────────────────────────────────
+let results = {};
+try {
+  const saved = localStorage.getItem('kyc_qa_results');
+  if (saved) results = JSON.parse(saved);
+} catch(_) {}
+
+function saveResults() {
+  localStorage.setItem('kyc_qa_results', JSON.stringify(results));
+}
+
+function setResult(id, status) {
+  results[id] = results[id] || {};
+  results[id].status = status;
+  saveResults();
+  renderAll();
+}
+
+function setNote(id, note) {
+  results[id] = results[id] || {};
+  results[id].note = note;
+  saveResults();
+}
+
+function resetAll() {
+  if (!confirm('Reset all results?')) return;
+  results = {};
+  saveResults();
+  renderAll();
+}
+
+// ──────────────────────────────────────────
+// Rendering
+// ──────────────────────────────────────────
+
+const typeColors = {
+  "Functional":     "#818cf8",
+  "Spoof Detection":"#f87171",
+  "Edge Case":      "#fbbf24",
+  "Workflow":       "#34d399",
+};
+
+function renderAll() {
+  const container = document.getElementById('test-container');
+  const sections = {};
+  TEST_CASES.forEach(tc => {
+    if (!sections[tc.type]) sections[tc.type] = [];
+    sections[tc.type].push(tc);
+  });
+
+  let html = '';
+  for (const [sectionName, cases] of Object.entries(sections)) {
+    html += `<div class="section">
+      <div class="section-title" style="color:${typeColors[sectionName] || 'var(--accent)'}">${sectionName} Tests (${cases.length})</div>`;
+    cases.forEach(tc => {
+      const r = results[tc.id] || {};
+      const status = r.status || 'pending';
+      const cardClass = status === 'pass' ? 'pass' : status === 'fail' ? 'fail' : '';
+      const badgeClass = tc.expected.includes('FAIL') ? 'badge-expected-fail' : 'badge-expected-pass';
+      const statusLabel = status === 'pending' ? '⏳ Pending' : status === 'pass' ? '✅ PASS' : '❌ FAIL';
+      const statusCls = status;
+      const steps = tc.steps.map(s => `<li>${s}</li>`).join('');
+      const noteVal = (r.note || '').replace(/"/g, '&quot;');
+
+      html += `
+        <div class="test-card ${cardClass}" id="card-${tc.id}">
+          <div class="card-top">
+            <div class="card-left">
+              <div class="test-id">${tc.id} · ${tc.inputType}
+                <span class="status-tag ${status}">${statusLabel}</span>
+              </div>
+              <div class="test-title">${tc.title}</div>
+              <div class="test-meta">${tc.description}</div>
+            </div>
+            <span class="badge ${badgeClass}">Expected: ${tc.expected}</span>
+          </div>
+
+          <ol class="steps-list">${steps}</ol>
+
+          <div class="card-actions">
+            <button class="btn-pass" onclick="setResult('${tc.id}','pass')">✅ Pass</button>
+            <button class="btn-fail" onclick="setResult('${tc.id}','fail')">❌ Fail</button>
+            <button class="btn-reset" onclick="setResult('${tc.id}','pending')">↩ Reset</button>
+            <button class="btn-reset" onclick="toggleNote('${tc.id}')">📝 Notes</button>
+          </div>
+          <textarea
+            id="notes-${tc.id}"
+            class="notes-area"
+            placeholder="Tester notes…"
+            style="${r.note ? 'display:block' : ''}"
+            onchange="setNote('${tc.id}', this.value)">${noteVal}</textarea>
+        </div>`;
+    });
+    html += `</div>`;
+  }
+  container.innerHTML = html;
+  updateSummary();
+}
+
+function toggleNote(id) {
+  const area = document.getElementById(`notes-${id}`);
+  area.style.display = area.style.display === 'block' ? 'none' : 'block';
+  if (area.style.display === 'block') area.focus();
+}
+
+function updateSummary() {
+  const total   = TEST_CASES.length;
+  const passed  = TEST_CASES.filter(t => results[t.id]?.status === 'pass').length;
+  const failed  = TEST_CASES.filter(t => results[t.id]?.status === 'fail').length;
+  const pending = total - passed - failed;
+
+  document.getElementById('stat-total').textContent   = `${total} Total`;
+  document.getElementById('stat-pass').textContent    = `${passed} Passed`;
+  document.getElementById('stat-fail').textContent    = `${failed} Failed`;
+  document.getElementById('stat-pending').textContent = `${pending} Pending`;
+}
+
+function exportResults() {
+  const report = TEST_CASES.map(tc => ({
+    id: tc.id,
+    type: tc.type,
+    title: tc.title,
+    expected: tc.expected,
+    status: results[tc.id]?.status || 'pending',
+    notes: results[tc.id]?.note || '',
+    timestamp: new Date().toISOString(),
+  }));
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kyc_qa_results_${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Initial render
+renderAll();
+</script>
+</body>
+</html>

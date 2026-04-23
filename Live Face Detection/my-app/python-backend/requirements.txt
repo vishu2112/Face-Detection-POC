@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+deepface
+easyocr
+pillow
+numpy
+opencv-python
+pydantic
+mediapipe
