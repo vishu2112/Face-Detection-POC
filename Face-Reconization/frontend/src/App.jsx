@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import LivenessCheck from './components/LivenessCheck';
 import IDUpload from './components/IDUpload';
 import { ShieldCheck, Loader2, UserCheck, XCircle, AlertCircle } from 'lucide-react';
@@ -6,7 +6,6 @@ import { ShieldCheck, Loader2, UserCheck, XCircle, AlertCircle } from 'lucide-re
 function App() {
   const [step, setStep] = useState('start'); // start, liveness, id_upload, verifying, result
   const [selfieImage, setSelfieImage] = useState(null);
-  const [idFile, setIdFile] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
@@ -19,7 +18,6 @@ function App() {
   };
 
   const handleIdUpload = (file) => {
-    setIdFile(file);
     submitVerification(selfieImage, file);
   };
 
@@ -34,7 +32,7 @@ function App() {
       formData.append('selfie', selfieBlob, 'selfie.jpg');
       formData.append('idCard', idFileBlob, idFileBlob.name);
 
-      const response = await fetch('http://localhost:3007/api/verify', {
+      const response = await fetch('http://localhost:3005/api/verify', {
         method: 'POST',
         body: formData,
       });
@@ -57,7 +55,6 @@ function App() {
 
   const resetFlow = () => {
     setSelfieImage(null);
-    setIdFile(null);
     setResult(null);
     setError(null);
     setStep('start');

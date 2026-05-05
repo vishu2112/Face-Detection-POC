@@ -34,6 +34,29 @@ if (!fs.existsSync(uploadsDir)) {
 // Set up routes
 app.use('/api/verify', verificationRoutes);
 
+// In-memory liveness session log (POC; persist to a DB in production)
+const livenessLog = [];
+
+app.post('/api/liveness/event', (req, res) => {
+  const { sessionId = null, step, status } = req.body || {};
+  if (!step || !status) {
+    return res.status(400).json({ error: 'step and status are required' });
+  }
+  const entry = { sessionId, step, status, timestamp: new Date().toISOString() };
+  livenessLog.push(entry);
+  if (livenessLog.length > 1000) livenessLog.shift();
+  console.log('[liveness]', entry);
+  res.json({ ok: true });
+});
+
+app.get('/api/liveness/log', (req, res) => {
+  const { sessionId } = req.query;
+  const entries = sessionId
+    ? livenessLog.filter(e => e.sessionId === sessionId)
+    : livenessLog.slice(-100);
+  res.json(entries);
+});
+
 // WebSockets for liveness
 io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
@@ -53,7 +76,7 @@ io.on('connection', (socket) => {
   });
 });
 
-const PORT = process.env.PORT || 3007;
+const PORT = process.env.PORT || 3005;
 server.listen(PORT, () => {
   console.log(`Node backend running on port ${PORT}`);
 });

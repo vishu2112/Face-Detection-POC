@@ -5,7 +5,7 @@
     "start": "concurrently \"npm run start:frontend\" \"npm run start:backend\" \"npm run start:ai\"",
     "start:frontend": "cd frontend && npm run dev",
     "start:backend": "cd backend && npm start",
-    "start:ai": "cd ai-service && venv\\Scripts\\python main.py",
+    "start:ai": "cd ai-service && .venv\\Scripts\\python main.py",
     "install:all": "cd frontend && npm install && cd ../backend && npm install && cd ../ai-service && python -m venv venv && venv\\Scripts\\pip install -r requirements.txt"
   },
   "devDependencies": {
