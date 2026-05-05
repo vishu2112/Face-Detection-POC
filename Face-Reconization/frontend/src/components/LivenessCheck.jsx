@@ -14,16 +14,24 @@ import {
 // by the server per session (see /liveness/start) so a recorded video can't
 // match a known sequence.
 const STEP_META = {
-  blink:     { label: "Blink your eyes",     icon: Eye },
-  lookLeft:  { label: "Turn your head LEFT", icon: ArrowLeft },
+  blink: { label: "Blink your eyes", icon: Eye },
+  lookLeft: { label: "Turn your head LEFT", icon: ArrowLeft },
   lookRight: { label: "Turn your head RIGHT", icon: ArrowRight },
-  lookUp:    { label: "Tilt your head UP",   icon: ArrowUp },
-  lookDown:  { label: "Tilt your head DOWN", icon: ArrowDown },
+  lookUp: { label: "Tilt your head UP", icon: ArrowUp },
+  lookDown: { label: "Tilt your head DOWN", icon: ArrowDown },
 };
 
-const FRAMES_TO_CONFIRM = 2;
+// Single-frame confirmation. The server-side hysteresis (DIRECTION_EXIT_DEG
+// in liveness.py) already prevents boundary flicker, so a second confirming
+// frame just adds ~one-AWS-call of perceived lag without raising real safety.
+const FRAMES_TO_CONFIRM = 1;
 const CAPTURE_DELAY_SECONDS = 4;
-const AI_SERVICE_URL = "http://localhost:8000";
+// Liveness endpoints now live on the Node backend (port 3005). The previous
+// Python AI service on port 8000 has been removed — see backend/lib/liveness.js
+// and backend/routes/liveness.js for the AWS Rekognition implementation.
+const BACKEND_URL = "http://localhost:3005";
+const LIVENESS_HTTP_BASE = `${BACKEND_URL}/api/liveness`;
+const LIVENESS_WS_URL = "ws://localhost:3005/ws/liveness";
 
 const LivenessCheck = ({ onCapture, onCancel }) => {
   const webcamRef = useRef(null);
@@ -35,26 +43,32 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
 
   // Server-issued session: the challenge order and the token we must echo back
   // on /liveness/complete are decided server-side. We can't fake "passed" anymore.
-  const [session, setSession] = useState(null);  // { sessionId, challenges }
+  const [session, setSession] = useState(null); // { sessionId, challenges }
   const [stepIndex, setStepIndex] = useState(0);
   const [livenessPassed, setLivenessPassed] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
+  // Live debug: shows what the server is currently detecting (yaw, direction).
+  // Useful while tuning thresholds and confirming the yaw mapping isn't flipped.
+  const [debugInfo, setDebugInfo] = useState(null);
   const [warning, setWarning] = useState(null);
   const [countdown, setCountdown] = useState(null);
-  const [aborted, setAborted] = useState(null);  // string reason or null
+  const [aborted, setAborted] = useState(null); // string reason or null
 
-  const logEvent = useCallback(async (step, status) => {
-    if (!session) return;
-    try {
-      await fetch("http://localhost:3005/api/liveness/event", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: session.sessionId, step, status }),
-      });
-    } catch {
-      // best-effort logging; never block the flow
-    }
-  }, [session]);
+  const logEvent = useCallback(
+    async (step, status) => {
+      if (!session) return;
+      try {
+        await fetch("http://localhost:3005/api/liveness/event", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: session.sessionId, step, status }),
+        });
+      } catch {
+        // best-effort logging; never block the flow
+      }
+    },
+    [session],
+  );
 
   const captureImage = useCallback(() => {
     const imageSrc = webcamRef.current?.getScreenshot();
@@ -64,42 +78,51 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
   // Bootstrap: ask the server for a fresh challenge sequence + token.
   useEffect(() => {
     let cancelled = false;
-    fetch(`${AI_SERVICE_URL}/liveness/start`, { method: "POST" })
+    fetch(`${LIVENESS_HTTP_BASE}/start`, { method: "POST" })
       .then((r) => r.json())
-      .then((data) => { if (!cancelled) setSession(data); })
+      .then((data) => {
+        if (!cancelled) setSession(data);
+      })
       .catch(() => {
         if (!cancelled) setAborted("Could not start liveness session.");
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Notify the server when each step is completed. Server enforces ordering
   // and will reject if it doesn't match the issued sequence.
-  const reportStep = useCallback(async (stepId) => {
-    if (!session) return false;
-    try {
-      const r = await fetch(`${AI_SERVICE_URL}/liveness/step`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: session.sessionId, step: stepId }),
-      });
-      return r.ok;
-    } catch {
-      return false;
-    }
-  }, [session]);
+  const reportStep = useCallback(
+    async (stepId) => {
+      if (!session) return false;
+      try {
+        const r = await fetch(`${LIVENESS_HTTP_BASE}/step`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: session.sessionId, step: stepId }),
+        });
+        return r.ok;
+      } catch {
+        return false;
+      }
+    },
+    [session],
+  );
 
   const finalizeSession = useCallback(async () => {
     if (!session) return false;
     try {
-      const r = await fetch(`${AI_SERVICE_URL}/liveness/complete`, {
+      const r = await fetch(`${LIVENESS_HTTP_BASE}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.sessionId }),
       });
       const data = await r.json();
       if (!data.verified) {
-        setAborted(`Liveness rejected: ${data.reasons?.join(", ") || "unknown"}`);
+        setAborted(
+          `Liveness rejected: ${data.reasons?.join(", ") || "unknown"}`,
+        );
         return false;
       }
       return true;
@@ -149,7 +172,7 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
   useEffect(() => {
     if (!session) return;
     const ws = new WebSocket(
-      `ws://localhost:8000/ws/liveness?sessionId=${encodeURIComponent(session.sessionId)}`
+      `${LIVENESS_WS_URL}?sessionId=${encodeURIComponent(session.sessionId)}`,
     );
     ws.onopen = () => setWsConnected(true);
     ws.onclose = (e) => {
@@ -179,18 +202,46 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
       // Server flagged a presentation attack → abort immediately, do NOT
       // proceed to capture. This is the replay-attack defense path.
       if (result.sessionAborted || result.spoofDetected) {
-        const reasons = (result.spoofReasons || []).join(", ") || "spoof_detected";
+        const reasons =
+          (result.spoofReasons || []).join(", ") || "spoof_detected";
         setAborted(`Spoof detected: ${reasons}`);
-        try { ws.close(); } catch { /* ignore */ }
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
         return;
       }
 
-      if (!result.faceDetected) {
-        setWarning("Face not detected. Please position your face clearly.");
+      if (result.serviceError) {
+        // AWS Rekognition call failed (credentials, network, perms) — show
+        // the real cause instead of the misleading "Face not detected".
+        setWarning(
+          `AI service error: ${result.serviceError}. Check the ai-service console.`,
+        );
         matchCountRef.current = 0;
         return;
       }
+      if (!result.faceDetected) {
+        setWarning("Face not detected. Please position your face clearly.");
+        matchCountRef.current = 0;
+        setDebugInfo({
+          headDirection: result.headDirection,
+          yaw: result.spoofSignals?.yaw,
+          pitch: result.spoofSignals?.pitch,
+          eyesClosed: result.eyesClosed,
+          faceDetected: false,
+        });
+        return;
+      }
       setWarning(null);
+      setDebugInfo({
+        headDirection: result.headDirection,
+        yaw: result.spoofSignals?.yaw,
+        pitch: result.spoofSignals?.pitch,
+        eyesClosed: result.eyesClosed,
+        faceDetected: true,
+      });
 
       const stepId = session.challenges[stepIndex];
       if (!stepId || livenessPassed) return;
@@ -215,7 +266,15 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
         matchCountRef.current = 0;
       }
     };
-  }, [stepIndex, livenessPassed, logEvent, captureImage, matchStep, reportStep, session]);
+  }, [
+    stepIndex,
+    livenessPassed,
+    logEvent,
+    captureImage,
+    matchStep,
+    reportStep,
+    session,
+  ]);
 
   // Countdown -> finalize on the server -> capture only if verified.
   useEffect(() => {
@@ -223,16 +282,25 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
     if (countdown <= 0) {
       let cancelled = false;
       const t = setTimeout(() => {
-        finalizeSession().then((ok) => { if (!cancelled && ok) captureImage(); });
+        finalizeSession().then((ok) => {
+          if (!cancelled && ok) captureImage();
+        });
       }, 0);
-      return () => { cancelled = true; clearTimeout(t); };
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
     }
     const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [livenessPassed, countdown, captureImage, finalizeSession]);
 
-  // Frame sending loop (5 FPS). Stops once the session is aborted so we don't
-  // keep streaming after a spoof flag.
+  // Frame sending loop (~2.5 FPS). AWS Rekognition detect_faces takes
+  // ~300-400ms per call from typical network paths, so sending faster than
+  // that just builds a queue of stale frames the server can never catch up
+  // on. 400ms keeps a small safety margin over real-world AWS latency.
+  // Stops once the session is aborted so we don't keep streaming after a
+  // spoof flag.
   useEffect(() => {
     if (!wsConnected || livenessPassed || aborted) return;
     const interval = setInterval(() => {
@@ -249,7 +317,7 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
             .catch(() => {});
         }
       }
-    }, 200);
+    }, 400);
     return () => clearInterval(interval);
   }, [wsConnected, livenessPassed, aborted]);
 
@@ -285,6 +353,35 @@ const LivenessCheck = ({ onCapture, onCancel }) => {
             {wsConnected ? "Live" : "Connecting..."}
           </span>
         </div>
+
+        {debugInfo && (
+          <div className="absolute bottom-4 left-4 bg-black/70 text-white text-xs font-mono px-3 py-2 rounded-lg backdrop-blur-sm space-y-0.5">
+            <div>
+              dir:{" "}
+              <span className="text-yellow-300">{debugInfo.headDirection}</span>
+            </div>
+            <div>
+              yaw:{" "}
+              <span className="text-yellow-300">
+                {debugInfo.yaw?.toFixed?.(1) ?? debugInfo.yaw}
+              </span>
+              {"  "}pitch:{" "}
+              <span className="text-yellow-300">
+                {debugInfo.pitch?.toFixed?.(1) ?? debugInfo.pitch}
+              </span>
+            </div>
+            <div>
+              eyes:{" "}
+              <span className="text-yellow-300">
+                {debugInfo.eyesClosed ? "closed" : "open"}
+              </span>
+              {"  "}face:{" "}
+              <span className="text-yellow-300">
+                {debugInfo.faceDetected ? "yes" : "no"}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-center gap-2 mb-4 w-full">

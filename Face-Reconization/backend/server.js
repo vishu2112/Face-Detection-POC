@@ -1,82 +1,83 @@
+import 'dotenv/config';
+
 import express from 'express';
 import http from 'http';
-import { Server } from 'socket.io';
+import { Server as SocketIOServer } from 'socket.io';
+import { WebSocketServer } from 'ws';
 import cors from 'cors';
-import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+
 import verificationRoutes from './routes/verification.js';
+import livenessRoutes from './routes/liveness.js';
+import { attachLivenessWebSocket } from './lib/livenessSocket.js';
+import { checkAwsCredentialsAtStartup } from './lib/awsClient.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: '*', // In production, restrict to frontend URL
-    methods: ['GET', 'POST']
-  }
+
+// Existing socket.io listener kept for backwards compatibility with any
+// frontend code that still expects it. The liveness frame loop runs on a
+// separate raw WebSocket at /ws/liveness — see attachLivenessWebSocket below.
+const io = new SocketIOServer(server, {
+  cors: { origin: '*', methods: ['GET', 'POST'] },
 });
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Ensure uploads directory exists
+// Ensure uploads directory exists (multer expects it to be writable).
 const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir);
-}
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
 
-// Set up routes
+app.get('/', (_req, res) => {
+  res.json({ status: 'backend running', version: '2.0.0' });
+});
+
+// HTTP routes
 app.use('/api/verify', verificationRoutes);
+app.use('/api', verificationRoutes); // exposes /api/verifications and /api/verifications/:id/:file
+app.use('/api/liveness', livenessRoutes);
 
-// In-memory liveness session log (POC; persist to a DB in production)
-const livenessLog = [];
+// ── Liveness WebSocket ──────────────────────────────────────────────────────
+// Raw `ws` server (NOT socket.io) at path /ws/liveness because the frontend
+// uses the browser's native WebSocket and exchanges binary JPEG frames.
+// noServer:true lets us bind selectively to the upgrade path so socket.io
+// can keep handling its own upgrades.
+const livenessWss = new WebSocketServer({ noServer: true });
+attachLivenessWebSocket(livenessWss);
 
-app.post('/api/liveness/event', (req, res) => {
-  const { sessionId = null, step, status } = req.body || {};
-  if (!step || !status) {
-    return res.status(400).json({ error: 'step and status are required' });
+server.on('upgrade', (request, socket, head) => {
+  const url = new URL(request.url, `http://${request.headers.host}`);
+  if (url.pathname === '/ws/liveness') {
+    livenessWss.handleUpgrade(request, socket, head, (ws) => {
+      livenessWss.emit('connection', ws, request);
+    });
   }
-  const entry = { sessionId, step, status, timestamp: new Date().toISOString() };
-  livenessLog.push(entry);
-  if (livenessLog.length > 1000) livenessLog.shift();
-  console.log('[liveness]', entry);
-  res.json({ ok: true });
+  // socket.io has its own handler attached during construction; if neither
+  // path matches, leave the socket alone — socket.io will close it.
 });
 
-app.get('/api/liveness/log', (req, res) => {
-  const { sessionId } = req.query;
-  const entries = sessionId
-    ? livenessLog.filter(e => e.sessionId === sessionId)
-    : livenessLog.slice(-100);
-  res.json(entries);
-});
-
-// WebSockets for liveness
+// Legacy socket.io connection — left as a no-op listener so existing client
+// code doesn't error if it dials in.
 io.on('connection', (socket) => {
-  console.log(`Client connected: ${socket.id}`);
-
-  // When frontend sends a frame for liveness detection
-  socket.on('frame', (data) => {
-    // In a real implementation, you might forward this to the Python AI service
-    // via a WebSocket connection to the AI service, or process it here.
-    // For this POC, we will expect the frontend to connect directly to the Python AI
-    // service for WebSockets to reduce latency, OR we proxy it.
-    // Since we'll have Python expose a WS endpoint, this Node WS can be used for session events.
-    console.log('Received frame from client');
-  });
-
+  console.log(`Client connected (socket.io): ${socket.id}`);
   socket.on('disconnect', () => {
-    console.log(`Client disconnected: ${socket.id}`);
+    console.log(`Client disconnected (socket.io): ${socket.id}`);
   });
 });
 
-const PORT = process.env.PORT || 3005;
+const PORT = Number(process.env.PORT) || 3005;
+
+// Surface missing AWS creds loudly at startup so the operator notices
+// immediately instead of after every frame returns "Face not detected".
+checkAwsCredentialsAtStartup();
+
 server.listen(PORT, () => {
-  console.log(`Node backend running on port ${PORT}`);
+  console.log(`Backend running on port ${PORT}`);
 });
