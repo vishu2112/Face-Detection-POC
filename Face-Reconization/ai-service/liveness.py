@@ -3,6 +3,7 @@ import math
 import hashlib
 import numpy as np
 import sys
+from typing import Dict, List, Optional, Union
 from unittest.mock import MagicMock
 
 # Mock sounddevice to prevent hangs on Windows during mediapipe import
@@ -99,7 +100,7 @@ def _face_z_range(landmarks) -> float:
     return max(zs) - min(zs)
 
 
-def _crop_to_face(frame: np.ndarray, landmarks, padding: float = 0.15) -> np.ndarray | None:
+def _crop_to_face(frame: np.ndarray, landmarks, padding: float = 0.15) -> Optional[np.ndarray]:
     """Tight crop around the face bounding box, with a small padding."""
     h, w = frame.shape[:2]
     xs = [lm.x for lm in landmarks]
@@ -191,8 +192,8 @@ class LivenessDetector:
         ear = 0.0
         head_direction = "center"
         face_detected = False
-        spoof_signals: dict[str, float | int | bool] = {}
-        spoof_reasons: list[str] = []
+        spoof_signals: Dict[str, Union[float, int, bool]] = {}
+        spoof_reasons: List[str] = []
 
         if results.multi_face_landmarks:
             face_detected = True

@@ -11,6 +11,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,7 +43,7 @@ liveness_detector = LivenessDetector()
 # challenge order + token; the WebSocket only accepts frames bound to a known
 # session. Production: move to Redis with TTLs, since this won't survive
 # multiple workers or restarts.
-LIVENESS_SESSIONS: dict[str, dict] = {}
+LIVENESS_SESSIONS: Dict[str, dict] = {}
 
 # Pool of challenges the user may be asked to perform. The server samples
 # CHALLENGE_COUNT of these in random order per session, so a pre-recorded
@@ -70,7 +71,7 @@ SESSION_TTL_SECONDS = 300
 # user who comes back later isn't permanently barred.
 MAX_RETRIES = 3
 RETRY_TTL_SECONDS = 24 * 60 * 60  # 24h
-RETRY_TRACKER: dict[str, dict] = {}
+RETRY_TRACKER: Dict[str, dict] = {}
 
 
 def _gc_sessions() -> None:
@@ -87,7 +88,7 @@ def _gc_retry_tracker() -> None:
         RETRY_TRACKER.pop(cid, None)
 
 
-def _retry_state(client_id: str | None) -> dict:
+def _retry_state(client_id: Optional[str]) -> dict:
     """Snapshot of a client's retry state. Returns zeroed defaults for unknown
     clients so callers don't need to special-case them."""
     if not client_id:
@@ -116,7 +117,7 @@ def _retry_state(client_id: str | None) -> dict:
     return data
 
 
-def _is_locked(client_id: str | None) -> bool:
+def _is_locked(client_id: Optional[str]) -> bool:
     if not client_id:
         return False
     entry = RETRY_TRACKER.get(client_id)
@@ -142,7 +143,7 @@ def _consume_attempt(session: dict) -> None:
     session["attemptCounted"] = True
 
 
-def _reset_attempts(client_id: str | None) -> None:
+def _reset_attempts(client_id: Optional[str]) -> None:
     if client_id:
         RETRY_TRACKER.pop(client_id, None)
 
@@ -157,7 +158,7 @@ class CompletePayload(BaseModel):
 
 
 class StartPayload(BaseModel):
-    clientId: str | None = None
+    clientId: Optional[str] = None
 
 # Persistent storage for verification artifacts. Each /analyze call gets its
 # own subdirectory keyed by verification id, so files don't collide and can
@@ -173,7 +174,7 @@ PUBLIC_BASE_URL = os.getenv("AI_SERVICE_PUBLIC_URL", "http://localhost:8000")
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
-def _safe_extension(filename: str | None, default: str) -> str:
+def _safe_extension(filename: Optional[str], default: str) -> str:
     if not filename:
         return default
     ext = Path(filename).suffix.lower()
@@ -186,7 +187,7 @@ async def root():
 
 
 @app.get("/verification/state")
-async def verification_state(clientId: str | None = None):
+async def verification_state(clientId: Optional[str] = None):
     """Lets the client hydrate retry state on mount so it can show the manual-
     verification gate immediately instead of starting a session that will fail."""
     _gc_retry_tracker()
@@ -194,7 +195,7 @@ async def verification_state(clientId: str | None = None):
 
 
 @app.post("/liveness/start")
-async def start_liveness_session(payload: StartPayload | None = None):
+async def start_liveness_session(payload: Optional[StartPayload] = None):
     """Issue a new liveness session: server-picked random challenge order and
     a one-time session token. The client must use this token on the WebSocket
     and on /liveness/complete — without it the session can't be verified.
@@ -286,7 +287,7 @@ async def complete_liveness_session(payload: CompletePayload):
     session["consumed"] = True
 
     elapsed = time.time() - session["startedAt"]
-    reasons: list[str] = []
+    reasons: List[str] = []
 
     if elapsed < MIN_SESSION_SECONDS:
         reasons.append("session_too_fast")
@@ -388,7 +389,7 @@ async def websocket_endpoint(websocket: WebSocket):
 async def analyze_faces(
     selfie: UploadFile = File(...),
     idCard: UploadFile = File(...),
-    clientId: str | None = Form(None),
+    clientId: Optional[str] = Form(None),
 ):
     _gc_retry_tracker()
     # Clients that have already exhausted their retries are blocked from

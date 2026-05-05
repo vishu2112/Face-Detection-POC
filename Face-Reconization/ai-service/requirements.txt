@@ -1,10 +1,23 @@
-fastapi
-uvicorn
-python-multipart
+# Pinned for Python 3.8. Each ceiling is the last release that still publishes
+# 3.8 wheels — bumping any of these will break the install on 3.8.
+
+# Web framework
+fastapi==0.103.2          # 0.104+ tightens Pydantic coupling and is shaky on 3.8
+uvicorn[standard]==0.23.2
+pydantic==2.5.3           # 2.10 dropped 3.8
+python-multipart==0.0.6
+websockets==12.0
+
+# Computer vision / ML
+tensorflow==2.13.1        # last TF release with 3.8 wheels (2.14 requires 3.9+)
+deepface==0.0.79          # known-good with TF 2.13
+opencv-python==4.8.1.78
 mediapipe==0.10.13
-deepface
-opencv-python
-pytesseract
-numpy
-tf-keras
-websockets
+numpy==1.24.4             # last 1.x release with 3.8 wheels (1.25 requires 3.9+)
+Pillow==9.5.0             # 10.x dropped 3.8
+pytesseract==0.3.10
+protobuf==3.20.3          # TF 2.13 + DeepFace are happiest here
+
+# DeepFace detector backends used by face_verification.ENSEMBLE
+retina-face==0.0.13
+mtcnn==0.1.1

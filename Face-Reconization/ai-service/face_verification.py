@@ -1,4 +1,5 @@
 import os
+from typing import Optional, Tuple
 from deepface import DeepFace
 import cv2
 import pytesseract
@@ -75,7 +76,7 @@ def _run_ocr(id_card_path: str) -> str:
 
 
 def _verify_one_model(selfie_path: str, id_card_path: str, model_name: str,
-                      preferred_detector: str | None):
+                      preferred_detector: Optional[str]):
     """Run one DeepFace.verify with detector fallback. Returns (distance, detector)
     or raises the last exception."""
     # If a detector already worked on this image pair, try it first to save time.
@@ -144,7 +145,7 @@ def extract_face_crop(image_path: str, output_path: str, padding_ratio: float = 
     return False
 
 
-def _has_glasses(image_path: str) -> bool | None:
+def _has_glasses(image_path: str) -> Optional[bool]:
     """Heuristic glasses detection via edge density in the eye band of the
     aligned face. Glasses frames produce dense, high-contrast edges that bare
     skin around the eyes does not. Returns None on detection failure so callers
@@ -217,7 +218,7 @@ def verify_faces(selfie_path: str, id_card_path: str) -> dict:
             "error": "Face not detected in selfie or ID card. Please retake with good lighting and your face centered, looking at the camera.",
         }
 
-    def _score(relax: float) -> tuple[float, int]:
+    def _score(relax: float) -> Tuple[float, int]:
         # Per-model headroom (threshold/distance). Cap at 2.0 so one model with a
         # near-zero distance can't dominate the average and rescue an obvious mismatch.
         hs = [
